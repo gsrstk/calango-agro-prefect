@@ -1,0 +1,34 @@
+name: calango-agro
+
+deployments:
+  # Primeiro fluxo: coleta climática diária
+  - name: coleta-diaria
+    entrypoint: flows/coleta_climatica.py:coleta_climatica
+
+    work_pool:
+      name: calango-pool
+
+    schedules:
+      - cron: "0 6 * * *"
+        timezone: America/Sao_Paulo
+        active: true
+
+  # Segundo fluxo: processamento após coleta concluída
+  - name: processamento-apos-coleta
+    entrypoint: flows/processamento_apolices.py:processar_apolices
+
+    work_pool:
+      name: calango-pool
+
+    triggers:
+      - type: event
+        enabled: true
+
+        match:
+          prefect.resource.id: calango.agro.coleta
+
+        expect:
+          - calango.coleta.concluida
+
+        parameters:
+          data_referencia: "{{ event.payload.data_referencia }}"

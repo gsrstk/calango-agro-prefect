@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: calango-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prefect
+      POSTGRES_PASSWORD: prefect_dev
+      POSTGRES_DB: prefect
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prefect -d prefect"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - calango_network
+
+  prefect-server:
+    image: prefecthq/prefect:3.7.6-python3.12
+    container_name: calango-prefect-server
+    restart: unless-stopped
+    command: prefect server start --host 0.0.0.0
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://prefect:prefect_dev@postgres:5432/prefect
+      PREFECT_SERVER_API_HOST: 0.0.0.0
+      PREFECT_UI_API_URL: http://localhost:4200/api
+    ports:
+      - "4200:4200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - calango_network
+
+  prefect-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PREFECT_API_URL: http://prefect-server:4200/api
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: prefect
+      DB_USER: prefect
+      DB_PASSWORD: prefect_dev
+    depends_on:
+      prefect-server:
+        condition: service_started
+    networks:
+      - calango_network
+
+volumes:
+  postgres_data:
+
+networks:
+  calango_network:
+    driver: bridge
